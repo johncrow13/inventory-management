@@ -2,6 +2,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from typing import List, Optional
 from datetime import datetime, timedelta
+import threading
 from pydantic import BaseModel
 from mock_data import inventory_items, orders, demand_forecasts, backlog_items, spending_summary, monthly_spending, category_spending, recent_transactions, purchase_orders
 
@@ -362,6 +363,11 @@ MIN_ORDER_QUANTITY = 25
 # so they are cleared when the server restarts.
 restock_orders: List[dict] = []
 
+# FastAPI runs sync handlers in a threadpool. The lock makes "check remaining
+# need, number the order, append it" one step, so two simultaneous orders can't
+# both pass the check or get the same order number.
+restock_orders_lock = threading.Lock()
+
 def _on_order(sku: str) -> int:
     """Units already on submitted restocking orders for this SKU.
 
@@ -457,37 +463,50 @@ def create_restock_order(request: CreateRestockOrderRequest):
     if not request.items:
         raise HTTPException(status_code=400, detail="Order must contain at least one item")
 
-    by_sku = {f["item_sku"]: f for f in demand_forecasts}
-    lines = []
-    for item in request.items:
-        forecast = by_sku.get(item.item_sku)
-        if forecast is None:
-            raise HTTPException(status_code=400, detail=f"Unknown SKU: {item.item_sku}")
-        if item.quantity <= 0:
-            raise HTTPException(status_code=400, detail=f"Quantity must be positive for {item.item_sku}")
-        lines.append({
-            "item_sku": forecast["item_sku"],
-            "item_name": forecast["item_name"],
-            "quantity": item.quantity,
-            "unit_cost": forecast["unit_cost"],
-            "line_cost": round(item.quantity * forecast["unit_cost"], 2),
-            "lead_time_days": forecast["lead_time_days"],
-        })
+    skus = [item.item_sku for item in request.items]
+    if len(skus) != len(set(skus)):
+        raise HTTPException(status_code=400, detail="Each SKU may appear only once per order")
 
-    submitted = datetime.now().replace(microsecond=0)
-    lead_time = max(line["lead_time_days"] for line in lines)
-    sequence = len(restock_orders) + 1
-    order = {
-        "id": f"RST-{sequence}",
-        "order_number": f"RST-{submitted.year}-{sequence:04d}",
-        "items": lines,
-        "total_cost": round(sum(line["line_cost"] for line in lines), 2),
-        "status": "Submitted",
-        "submitted_at": submitted.isoformat(),
-        "lead_time_days": lead_time,
-        "expected_delivery": (submitted + timedelta(days=lead_time)).isoformat(),
-    }
-    restock_orders.append(order)
+    by_sku = {f["item_sku"]: f for f in demand_forecasts}
+    with restock_orders_lock:
+        lines = []
+        for item in request.items:
+            forecast = by_sku.get(item.item_sku)
+            if forecast is None:
+                raise HTTPException(status_code=400, detail=f"Unknown SKU: {item.item_sku}")
+            if item.quantity <= 0:
+                raise HTTPException(status_code=400, detail=f"Quantity must be positive for {item.item_sku}")
+            # Enforce the same rule the recommendations use, so the API can't be
+            # used to over-order (double-click, second tab, direct call).
+            remaining = _demand_gap(forecast)
+            if item.quantity > remaining:
+                raise HTTPException(
+                    status_code=409,
+                    detail=f"{item.item_sku}: {item.quantity} requested but only {remaining} still needed",
+                )
+            lines.append({
+                "item_sku": forecast["item_sku"],
+                "item_name": forecast["item_name"],
+                "quantity": item.quantity,
+                "unit_cost": forecast["unit_cost"],
+                "line_cost": round(item.quantity * forecast["unit_cost"], 2),
+                "lead_time_days": forecast["lead_time_days"],
+            })
+
+        submitted = datetime.now().replace(microsecond=0)
+        lead_time = max(line["lead_time_days"] for line in lines)
+        sequence = len(restock_orders) + 1
+        order = {
+            "id": f"RST-{sequence}",
+            "order_number": f"RST-{submitted.year}-{sequence:04d}",
+            "items": lines,
+            "total_cost": round(sum(line["line_cost"] for line in lines), 2),
+            "status": "Submitted",
+            "submitted_at": submitted.isoformat(),
+            "lead_time_days": lead_time,
+            "expected_delivery": (submitted + timedelta(days=lead_time)).isoformat(),
+        }
+        restock_orders.append(order)
     return order
 
 if __name__ == "__main__":

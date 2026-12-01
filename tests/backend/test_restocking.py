@@ -162,3 +162,50 @@ class TestOpenOrdersReduceRecommendations:
         client.post("/api/restocking/orders", json={"items": [{"item_sku": i["item_sku"], "quantity": i["quantity"]} for i in plan["items"]]})
         again = client.get("/api/restocking/recommendations?budget=1000000").json()
         assert again["items"] == []
+
+
+class TestOrderValidation:
+    """The order endpoint enforces the remaining need on its own, not just the UI."""
+
+    def test_second_post_of_same_plan_is_rejected(self, client):
+        plan = client.get("/api/restocking/recommendations?budget=1000000").json()
+        payload = {"items": [{"item_sku": i["item_sku"], "quantity": i["quantity"]} for i in plan["items"]]}
+        assert client.post("/api/restocking/orders", json=payload).status_code == 201
+        assert client.post("/api/restocking/orders", json=payload).status_code == 409
+        assert len(client.get("/api/restocking/orders").json()) == 1
+
+    def test_over_ordering_rejected(self, client):
+        response = client.post("/api/restocking/orders", json={"items": [{"item_sku": "GSK-203", "quantity": 101}]})
+        assert response.status_code == 409
+
+    def test_falling_demand_sku_rejected(self, client):
+        response = client.post("/api/restocking/orders", json={"items": [{"item_sku": "MTR-304", "quantity": 1}]})
+        assert response.status_code == 409
+
+    def test_duplicate_sku_in_one_order_rejected(self, client):
+        payload = {"items": [{"item_sku": "GSK-203", "quantity": 5}, {"item_sku": "GSK-203", "quantity": 5}]}
+        assert client.post("/api/restocking/orders", json=payload).status_code == 400
+
+    def test_rejected_order_saves_nothing(self, client):
+        payload = {"items": [{"item_sku": "GSK-203", "quantity": 5}, {"item_sku": "WDG-001", "quantity": 9999}]}
+        assert client.post("/api/restocking/orders", json=payload).status_code == 409
+        assert client.get("/api/restocking/orders").json() == []
+
+    def test_small_gap_item_recommended_in_full(self, client):
+        """BRG-102 needs only 2 units, below the 25-unit minimum, so the whole gap is allowed."""
+        items = client.get("/api/restocking/recommendations?budget=1000000").json()["items"]
+        bearing = next(i for i in items if i["item_sku"] == "BRG-102")
+        assert bearing["demand_gap"] < main.MIN_ORDER_QUANTITY
+        assert bearing["quantity"] == bearing["demand_gap"]
+
+    def test_concurrent_orders_get_unique_numbers(self, client):
+        from concurrent.futures import ThreadPoolExecutor
+
+        def place(_):
+            return client.post("/api/restocking/orders", json={"items": [{"item_sku": "FLT-405", "quantity": 1}]})
+
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            responses = list(pool.map(place, range(20)))
+        assert all(r.status_code == 201 for r in responses)
+        numbers = [r.json()["order_number"] for r in responses]
+        assert len(numbers) == len(set(numbers))

@@ -407,7 +407,9 @@ export default {
       const amount = convertAmount(value, currentCurrency.value)
       if (amount === 0) return `${currencySymbol.value}0`
       if (amount >= 1e6) return `${currencySymbol.value}${+(amount / 1e6).toFixed(1)}M`
-      return `${currencySymbol.value}${+(amount / 1e3).toFixed(0)}K`
+      // Keep a decimal when a step lands on a half (2.5K, 7.5K)
+      if (amount >= 1e3) return `${currencySymbol.value}${+(amount / 1e3).toFixed(1)}K`
+      return `${currencySymbol.value}${Math.round(amount).toLocaleString()}`
     }
 
     const getBarHeight = (value) => {
