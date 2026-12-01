@@ -90,10 +90,13 @@ const onBudgetInput = (event) => {
   submitError.value = null
   debouncePending.value = true
   clearTimeout(debounceTimer)
-  debounceTimer = setTimeout(async () => {
+  // Only the newest timer may clear the pending flag. An older timer whose
+  // fetch finishes late would otherwise re-enable Place Order for a stale plan.
+  const timer = setTimeout(async () => {
     await fetchRecommendations(budget.value)
-    debouncePending.value = false
+    if (debounceTimer === timer) debouncePending.value = false
   }, DEBOUNCE_MS)
+  debounceTimer = timer
 }
 
 const canPlaceOrder = computed(() =>

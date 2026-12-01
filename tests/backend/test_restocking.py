@@ -23,7 +23,9 @@ class TestRestockRecommendations:
         assert response.status_code == 200
 
         data = response.json()
-        assert data["budget"] == pytest.approx(data["max_budget"] / 2, abs=0.01)
+        # Half the max, rounded down to the $50 slider step
+        assert data["budget"] % main.BUDGET_STEP == 0
+        assert data["max_budget"] / 2 - main.BUDGET_STEP < data["budget"] <= data["max_budget"] / 2
         assert data["total_cost"] <= data["budget"]
 
     def test_plan_stays_within_budget(self, client):

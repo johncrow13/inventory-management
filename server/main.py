@@ -2,6 +2,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from typing import List, Optional
 from datetime import datetime, timedelta
+import math
 import threading
 from pydantic import BaseModel
 from mock_data import inventory_items, orders, demand_forecasts, backlog_items, spending_summary, monthly_spending, category_spending, recent_transactions, purchase_orders
@@ -359,6 +360,9 @@ class RestockOrder(BaseModel):
 # stays unspent rather than buying a handful of units.
 MIN_ORDER_QUANTITY = 25
 
+# Matches the Restocking tab's slider step.
+BUDGET_STEP = 50
+
 # Submitted restocking orders live in memory, like the rest of the app's data,
 # so they are cleared when the server restarts.
 restock_orders: List[dict] = []
@@ -409,33 +413,39 @@ def get_restock_recommendations(budget: Optional[float] = None):
     skipped and the budget flows to the next one.
     With no budget given, the default is half the cost of restocking everything.
     """
-    max_budget = _max_restock_budget()
-    if budget is None:
-        budget = round(max_budget / 2, 2)
-    if budget < 0:
+    if budget is not None and budget < 0:
         raise HTTPException(status_code=400, detail="Budget cannot be negative")
 
-    remaining = budget
-    items = []
-    for f in _restock_candidates():
-        gap = _demand_gap(f)
-        affordable = int(remaining // f["unit_cost"])
-        quantity = min(gap, affordable)
-        if quantity <= 0 or quantity < min(MIN_ORDER_QUANTITY, gap):
-            continue
-        line_cost = round(quantity * f["unit_cost"], 2)
-        remaining = round(remaining - line_cost, 2)
-        items.append({
-            "item_sku": f["item_sku"],
-            "item_name": f["item_name"],
-            "trend": f["trend"],
-            "on_order": _on_order(f["item_sku"]),
-            "demand_gap": gap,
-            "quantity": quantity,
-            "unit_cost": f["unit_cost"],
-            "line_cost": line_cost,
-            "lead_time_days": f["lead_time_days"],
-        })
+    # Read open orders under the same lock that guards writes, so a plan never
+    # sees an order half-way through being placed.
+    with restock_orders_lock:
+        max_budget = _max_restock_budget()
+        if budget is None:
+            # Half the max, rounded down to the slider's $50 step so the
+            # default lines up with a position the slider can show.
+            budget = float(math.floor(max_budget / 2 / BUDGET_STEP) * BUDGET_STEP)
+
+        remaining = budget
+        items = []
+        for f in _restock_candidates():
+            gap = _demand_gap(f)
+            affordable = int(remaining // f["unit_cost"])
+            quantity = min(gap, affordable)
+            if quantity <= 0 or quantity < min(MIN_ORDER_QUANTITY, gap):
+                continue
+            line_cost = round(quantity * f["unit_cost"], 2)
+            remaining = round(remaining - line_cost, 2)
+            items.append({
+                "item_sku": f["item_sku"],
+                "item_name": f["item_name"],
+                "trend": f["trend"],
+                "on_order": _on_order(f["item_sku"]),
+                "demand_gap": gap,
+                "quantity": quantity,
+                "unit_cost": f["unit_cost"],
+                "line_cost": line_cost,
+                "lead_time_days": f["lead_time_days"],
+            })
 
     total = round(sum(i["line_cost"] for i in items), 2)
     return {
@@ -495,6 +505,8 @@ def create_restock_order(request: CreateRestockOrderRequest):
 
         submitted = datetime.now().replace(microsecond=0)
         lead_time = max(line["lead_time_days"] for line in lines)
+        # Numbering follows list length. That holds while orders are never
+        # removed; switch to a counter if cancellation is ever added.
         sequence = len(restock_orders) + 1
         order = {
             "id": f"RST-{sequence}",

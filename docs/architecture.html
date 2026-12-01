@@ -56,10 +56,10 @@ ol.flow li::before{content:counter(s);font:700 15px/28px "Red Hat Display",sans-
 <header class="band top">
   <div class="wrap">
     <h1>Catalyst Components inventory app: a Vue front end reading JSON through FastAPI</h1>
-    <p class="lede">A single-page Vue 3 app on port 3000 calls a FastAPI service on port 8001. The service loads seven JSON files into memory at startup and filters them per request. There is no database and nothing is written back.</p>
+    <p class="lede">A single-page Vue 3 app on port 3000 calls a FastAPI service on port 8001. The service loads seven JSON files into memory at startup and filters them per request. There is no database. The only writes are restocking orders, which are kept in memory and cleared on restart.</p>
     <div class="figs">
-      <div class="fig1"><b>7</b><span>views (6 routed)</span></div>
-      <div class="fig1"><b>14</b><span>GET endpoints</span></div>
+      <div class="fig1"><b>8</b><span>views (7 routed)</span></div>
+      <div class="fig1"><b>17</b><span>endpoints (16 GET, 1 POST)</span></div>
       <div class="fig1"><b>7</b><span>JSON data files</span></div>
       <div class="fig1"><b>4</b><span>shared filters</span></div>
       <div class="fig1"><b>0</b><span>database tables</span></div>
@@ -72,7 +72,7 @@ ol.flow li::before{content:counter(s);font:700 15px/28px "Red Hat Display",sans-
     <h2>How a request travels</h2>
     <div class="route">
       <div class="st"><div class="k">Browser</div><h3>Vue 3 views</h3><span class="port">:3000</span>
-        <ul><li>Dashboard, Inventory, Orders, Spending, Demand, Reports</li><li>vue-router, Composition API</li></ul></div>
+        <ul><li>Dashboard, Inventory, Orders, Spending, Demand, Restocking, Reports</li><li>vue-router, Composition API</li></ul></div>
       <div class="st"><div class="k">Shared state</div><h3>useFilters</h3>
         <ul><li>Time period, location, category, order status</li><li>Singleton refs read by every view</li></ul></div>
       <div class="st"><div class="k">API client</div><h3>api.js</h3>
@@ -135,6 +135,8 @@ ol.flow li::before{content:counter(s);font:700 15px/28px "Red Hat Display",sans-
           <tr><td class="mono">/api/backlog</td><td>none</td><td class="mono">backlog_items.json (4)</td></tr>
           <tr><td class="mono">/api/spending/*</td><td>none</td><td class="mono">spending.json, transactions.json (56)</td></tr>
           <tr><td class="mono">/api/reports/*</td><td>none</td><td class="mono">orders.json</td></tr>
+          <tr><td class="mono">/api/restocking/recommendations</td><td>budget</td><td class="mono">demand_forecasts.json + open orders</td></tr>
+          <tr><td class="mono">GET, POST /api/restocking/orders</td><td>none</td><td class="mono">in memory</td></tr>
         </tbody>
       </table></div>
     </div>
