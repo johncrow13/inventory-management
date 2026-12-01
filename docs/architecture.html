@@ -1,0 +1,154 @@
+<title>Catalyst Architecture Overview</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@500;700&family=Red+Hat+Text:wght@400;500;600&family=Red+Hat+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a technical reference for someone new to the codebase
+   IDEA a lab poster: one route from browser to JSON file, then the parts in detail
+   PICTURE the request path drawn as five stations across the width, with ports and files on each
+   COLOUR white panels, oxford blue band, magenta marks the gaps found; night #070f26
+   TYPE Red Hat Display 700 + Red Hat Text, Red Hat Mono for paths
+   LAYOUT laptop: blue band with title and figures, diagram full width beneath; phone: stations stack vertically */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#070f26);--ink:light-dark(#0b1f4b,#e6ebf7);--mute:light-dark(#4a5878,#9fabc6);--band:light-dark(#0b1f4b,#0d1c44);--bandink:#ffffff;--panel:light-dark(#f3f5fa,#0f1a38);--line:light-dark(#d6dceb,#24315a);--accent:light-dark(#e0115f,#ff4f8f);--blue:light-dark(#2b59c3,#7aa2ff)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 "Red Hat Text",system-ui,sans-serif;margin:0;overflow-x:clip}
+.band{padding-block:clamp(28px,4vw,56px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto}
+.top{background:var(--band);color:var(--bandink);margin-top:calc(-1*env(safe-area-inset-top,0px));padding-top:calc(env(safe-area-inset-top,0px) + 2.5rem)}
+h1,h2,h3{font-family:"Red Hat Display",system-ui,sans-serif;letter-spacing:-.02em;line-height:1.1;margin:0}
+h1{font-size:clamp(32px,4.6vw,48px);font-weight:700;max-width:22ch}
+h2{font-size:26px;font-weight:700;margin-bottom:14px}
+h3{font-size:18px;font-weight:700}
+.lede{font-size:17px;max-width:64ch;opacity:.88;margin:14px 0 0}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(9em,1fr));gap:12px;margin-top:28px}
+.fig1{border-top:1px solid rgba(255,255,255,.3);padding-top:10px}
+.fig1 b{display:block;font:700 34px/1 "Red Hat Display",sans-serif;white-space:nowrap}
+.fig1 span{font-size:14px;opacity:.8}
+code,.mono{font-family:"Red Hat Mono",ui-monospace,monospace;font-size:14px;overflow-wrap:anywhere}
+.route{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:0;margin-top:8px}
+.st{position:relative;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px;margin-right:34px}
+.st:last-child{margin-right:0}
+.st::after{content:"";position:absolute;right:-30px;top:50%;width:26px;height:2px;background:var(--blue)}
+.st::before{content:"";position:absolute;right:-31px;top:calc(50% - 5px);border:6px solid transparent;border-left-color:var(--blue);border-right:0}
+.st:last-child::after,.st:last-child::before{display:none}
+.st .k{font-size:13px;color:var(--mute);font-weight:600}
+.st h3{margin:4px 0 8px}
+.st ul{margin:0;padding-left:18px;font-size:14px;color:var(--mute)}
+.port{display:inline-block;background:var(--blue);color:#fff;border-radius:999px;font-size:13px;font-weight:600;padding:2px 10px;margin-bottom:8px}
+.back{margin-top:14px;font-size:14px;color:var(--mute);border-top:2px dashed var(--line);padding-top:8px}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(20px,4vw,48px)}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th{text-align:left;font-size:13px;color:var(--mute);font-weight:600;border-bottom:1px solid var(--ink);padding:8px 10px 6px 0}
+td{border-bottom:1px solid var(--line);padding:9px 10px 9px 0;vertical-align:top}
+ol.flow{margin:0;padding:0;list-style:none;counter-reset:s}
+ol.flow li{counter-increment:s;display:grid;grid-template-columns:34px minmax(0,1fr);gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}
+ol.flow li::before{content:counter(s);font:700 15px/28px "Red Hat Display",sans-serif;width:28px;height:28px;border-radius:50%;background:var(--ink);color:var(--bg);text-align:center}
+.gaps li{margin-bottom:8px}
+.gaps b{color:var(--accent)}
+.note{font-size:14px;color:var(--mute)}
+@media(max-width:900px){.route{grid-template-columns:minmax(0,1fr)}.st{margin:0 0 30px 0}.st::after{right:auto;left:50%;top:auto;bottom:-26px;width:2px;height:22px}.st::before{right:auto;left:calc(50% - 5px);top:auto;bottom:-31px;border:6px solid transparent;border-top-color:var(--blue);border-bottom:0}.two{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){table{font-size:13px}th,td{padding:6px 4px}}
+</style>
+
+<header class="band top">
+  <div class="wrap">
+    <h1>Catalyst Components inventory app: a Vue front end reading JSON through FastAPI</h1>
+    <p class="lede">A single-page Vue 3 app on port 3000 calls a FastAPI service on port 8001. The service loads seven JSON files into memory at startup and filters them per request. There is no database. The only writes are restocking orders, which are kept in memory and cleared on restart.</p>
+    <div class="figs">
+      <div class="fig1"><b>8</b><span>views (7 routed)</span></div>
+      <div class="fig1"><b>17</b><span>endpoints (16 GET, 1 POST)</span></div>
+      <div class="fig1"><b>7</b><span>JSON data files</span></div>
+      <div class="fig1"><b>4</b><span>shared filters</span></div>
+      <div class="fig1"><b>0</b><span>database tables</span></div>
+    </div>
+  </div>
+</header>
+
+<section class="band">
+  <div class="wrap">
+    <h2>How a request travels</h2>
+    <div class="route">
+      <div class="st"><div class="k">Browser</div><h3>Vue 3 views</h3><span class="port">:3000</span>
+        <ul><li>Dashboard, Inventory, Orders, Spending, Demand, Restocking, Reports</li><li>vue-router, Composition API</li></ul></div>
+      <div class="st"><div class="k">Shared state</div><h3>useFilters</h3>
+        <ul><li>Time period, location, category, order status</li><li>Singleton refs read by every view</li></ul></div>
+      <div class="st"><div class="k">API client</div><h3>api.js</h3>
+        <ul><li>axios, base <code>localhost:8001/api</code></li><li>Turns filters into query params</li></ul></div>
+      <div class="st"><div class="k">Server</div><h3>FastAPI main.py</h3><span class="port">:8001</span>
+        <ul><li>apply_filters, filter_by_month</li><li>Pydantic response models</li><li>CORS open to all origins</li></ul></div>
+      <div class="st"><div class="k">Data</div><h3>mock_data.py</h3>
+        <ul><li>Reads <code>server/data/*.json</code> once at import</li><li>Held as Python lists in memory</li></ul></div>
+    </div>
+    <p class="back">The response comes back as JSON. Views store raw rows in refs (for example <code>allOrders</code>, <code>inventoryItems</code>) and derive every total and chart from computed properties.</p>
+  </div>
+</section>
+
+<section class="band" style="padding-top:0">
+  <div class="wrap two">
+    <div>
+      <h2>Tech stack</h2>
+      <div class="scroll"><table>
+        <thead><tr><th>Layer</th><th>Choice</th><th>Where</th></tr></thead>
+        <tbody>
+          <tr><td>UI framework</td><td>Vue 3.4, Composition API</td><td class="mono">client/src</td></tr>
+          <tr><td>Routing</td><td>vue-router 4</td><td class="mono">main.js</td></tr>
+          <tr><td>Build and dev server</td><td>Vite 8</td><td class="mono">vite.config.js</td></tr>
+          <tr><td>HTTP client</td><td>axios 1.6</td><td class="mono">api.js</td></tr>
+          <tr><td>Charts</td><td>Hand-built SVG, CSS Grid</td><td class="mono">views/*.vue</td></tr>
+          <tr><td>Languages</td><td>English, Japanese</td><td class="mono">locales/</td></tr>
+          <tr><td>API</td><td>FastAPI, Uvicorn</td><td class="mono">server/main.py</td></tr>
+          <tr><td>Validation</td><td>Pydantic 2</td><td class="mono">main.py</td></tr>
+          <tr><td>Python env</td><td>uv, Python 3.11+</td><td class="mono">pyproject.toml</td></tr>
+          <tr><td>Tests</td><td>pytest, FastAPI TestClient</td><td class="mono">tests/backend</td></tr>
+        </tbody>
+      </table></div>
+    </div>
+    <div>
+      <h2>What happens when a filter changes</h2>
+      <ol class="flow">
+        <li><span>The person picks a value in <code>FilterBar.vue</code>, which updates a ref in <code>useFilters</code>.</span></li>
+        <li><span>The open view watches those refs and calls <code>getCurrentFilters()</code>.</span></li>
+        <li><span><code>api.js</code> sends <code>warehouse</code>, <code>category</code>, <code>status</code> and <code>month</code> as query params.</span></li>
+        <li><span>FastAPI narrows the in-memory list. A month like <code>2025-03</code> or a quarter like <code>Q1-2025</code> matches on <code>order_date</code>.</span></li>
+        <li><span>Pydantic validates each row against its model and returns JSON.</span></li>
+        <li><span>Computed properties recalculate KPIs, tables and SVG charts.</span></li>
+      </ol>
+      <p class="note">Inventory has no date field, so the time filter doesn't apply to it. Demand and backlog take no filters.</p>
+    </div>
+  </div>
+</section>
+
+<section class="band" style="padding-top:0">
+  <div class="wrap two">
+    <div>
+      <h2>Endpoints and their data</h2>
+      <div class="scroll"><table>
+        <thead><tr><th>Endpoint</th><th>Filters</th><th>Source file</th></tr></thead>
+        <tbody>
+          <tr><td class="mono">/api/inventory[/id]</td><td>warehouse, category</td><td class="mono">inventory.json (32)</td></tr>
+          <tr><td class="mono">/api/orders[/id]</td><td>all four</td><td class="mono">orders.json (250)</td></tr>
+          <tr><td class="mono">/api/dashboard/summary</td><td>all four</td><td class="mono">inventory + orders</td></tr>
+          <tr><td class="mono">/api/demand</td><td>none</td><td class="mono">demand_forecasts.json (9)</td></tr>
+          <tr><td class="mono">/api/backlog</td><td>none</td><td class="mono">backlog_items.json (4)</td></tr>
+          <tr><td class="mono">/api/spending/*</td><td>none</td><td class="mono">spending.json, transactions.json (56)</td></tr>
+          <tr><td class="mono">/api/reports/*</td><td>none</td><td class="mono">orders.json</td></tr>
+          <tr><td class="mono">/api/restocking/recommendations</td><td>budget</td><td class="mono">demand_forecasts.json + open orders</td></tr>
+          <tr><td class="mono">GET, POST /api/restocking/orders</td><td>none</td><td class="mono">in memory</td></tr>
+        </tbody>
+      </table></div>
+    </div>
+    <div>
+      <h2>Gaps between front end and back end</h2>
+      <ul class="gaps">
+        <li><b>Tasks API missing.</b> <code>api.js</code> calls <code>/api/tasks</code> (GET, POST, PATCH, DELETE) from <code>App.vue</code> on every load. The server has no such route, so each page logs a 404.</li>
+        <li><b>Purchase order routes missing.</b> <code>api.js</code> posts to <code>/api/purchase-orders</code>. The server defines the Pydantic models but no route, and <code>purchase_orders.json</code> is empty.</li>
+        <li><b>PurchaseOrderModal not found.</b> Dashboard renders it, but no such component exists in <code>components/</code>.</li>
+        <li><b>Backlog view unrouted.</b> <code>views/Backlog.vue</code> exists but has no route in <code>main.js</code>.</li>
+      </ul>
+      <p class="note">Found by reading the code on 12/1. Not fixed yet.</p>
+    </div>
+  </div>
+</section>

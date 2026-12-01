@@ -6,6 +6,7 @@ export default {
     orders: 'Orders',
     finance: 'Finance',
     demandForecast: 'Demand Forecast',
+    restocking: 'Restocking',
     companyName: 'Catalyst Components',
     subtitle: 'Inventory Management System'
   },
@@ -55,7 +56,8 @@ export default {
       daysDelayed: 'Days Delayed',
       priority: 'Priority',
       unitsShort: 'units short',
-      days: 'days'
+      days: 'days',
+      daysOne: 'day'
     },
     topProducts: {
       title: 'Top Products by Revenue',
@@ -111,7 +113,15 @@ export default {
     avgOrderValue: 'Avg Order Value',
     onTimeDelivery: 'On-Time Delivery',
     itemsCount: '{count} items',
+    itemsCountOne: '{count} item',
     quantity: 'Qty',
+    submitted: {
+      title: 'Submitted Orders',
+      empty: 'No restocking orders submitted yet.',
+      emptyLink: 'Create one on the Restocking tab.',
+      loadError: 'Failed to load submitted orders.',
+      leadTimeDays: '{count} days'
+    },
     table: {
       orderNumber: 'Order Number',
       orderId: 'Order ID',
@@ -125,7 +135,48 @@ export default {
       totalValue: 'Total Value',
       status: 'Status',
       expectedDelivery: 'Expected Delivery',
-      actualDelivery: 'Actual Delivery'
+      actualDelivery: 'Actual Delivery',
+      total: 'Total',
+      submittedDate: 'Submitted',
+      leadTime: 'Lead Time'
+    }
+  },
+
+  // Restocking
+  restocking: {
+    title: 'Restocking',
+    description: 'Choose a budget to get recommended reorder quantities for items with rising demand.',
+    budgetTitle: 'Restocking Budget',
+    selectedBudget: 'Selected budget',
+    budgetSlider: 'Restocking budget',
+    plannedSpend: 'Planned spend',
+    remaining: 'Remaining',
+    recommendationsTitle: 'Recommended Items',
+    empty: 'The selected budget is too small to restock any items. Increase the budget to see recommendations.',
+    loadError: 'Failed to load recommendations.',
+    totals: 'Total',
+    itemsCount: '{count} items',
+    itemsCountOne: '{count} item',
+    placeOrder: 'Place Order',
+    submitting: 'Submitting...',
+    confirmTitle: 'Confirm restocking order',
+    confirmMessage: 'Order {count} items for a total of {total}?',
+    confirm: 'Confirm Order',
+    cancel: 'Cancel',
+    successTitle: 'Order submitted',
+    successMessage: 'Order {orderNumber} was submitted. Expected delivery: {date}.',
+    viewOrders: 'View in Orders',
+    submitError: 'Failed to submit the order. Please try again.',
+    table: {
+      sku: 'SKU',
+      item: 'Item',
+      trend: 'Trend',
+      onOrder: 'On Order',
+      demandIncrease: 'Still Needed',
+      quantity: 'Recommended Qty',
+      unitCost: 'Unit Cost',
+      lineCost: 'Line Cost',
+      leadTime: 'Lead Time (days)'
     }
   },
 
@@ -175,6 +226,7 @@ export default {
     stableDemand: 'Stable Demand',
     decreasingDemand: 'Decreasing Demand',
     itemsCount: '{count} items',
+    itemsCountOne: '{count} item',
     more: 'more...',
     demandForecasts: 'Demand Forecasts',
     table: {
@@ -206,7 +258,8 @@ export default {
     backordered: 'Backordered',
     inStock: 'In Stock',
     lowStock: 'Low Stock',
-    adequate: 'Adequate'
+    adequate: 'Adequate',
+    submitted: 'Submitted'
   },
 
   // Trends

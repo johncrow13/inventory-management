@@ -16,8 +16,26 @@ const currentCurrency = computed(() => {
   return currentLocale.value === 'ja' ? 'JPY' : 'USD'
 })
 
+// Look up a dotted key in one locale only, with no English fallback.
+const lookup = (locale, key) => {
+  let value = translations[locale]
+  for (const k of key.split('.')) {
+    if (!value || typeof value !== 'object') return undefined
+    value = value[k]
+  }
+  return typeof value === 'string' ? value : undefined
+}
+
 export function useI18n() {
   const t = (key, params = {}) => {
+    // Singular form: when count is 1 and the current locale defines `<key>One`,
+    // use it ("1 item" instead of "1 items"). Locales without plural forms,
+    // like Japanese, simply don't define it and keep the normal string.
+    if (params.count === 1) {
+      const singular = lookup(currentLocale.value, `${key}One`)
+      if (singular) return replacePlaceholders(singular, params)
+    }
+
     const keys = key.split('.')
     let value = translations[currentLocale.value]
 

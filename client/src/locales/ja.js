@@ -6,6 +6,7 @@ export default {
     orders: '注文',
     finance: '財務',
     demandForecast: '需要予測',
+    restocking: '補充発注',
     companyName: '触媒コンポーネンツ',
     subtitle: '在庫管理システム'
   },
@@ -112,6 +113,13 @@ export default {
     onTimeDelivery: '定時配達',
     itemsCount: '{count}件',
     quantity: '数量',
+    submitted: {
+      title: '発注済みの注文',
+      empty: '補充発注はまだありません。',
+      emptyLink: '「補充発注」タブから作成できます。',
+      loadError: '発注済みの注文を読み込めませんでした。',
+      leadTimeDays: '{count}日'
+    },
     table: {
       orderNumber: '注文番号',
       orderId: '注文ID',
@@ -125,7 +133,47 @@ export default {
       totalValue: '合計金額',
       status: 'ステータス',
       expectedDelivery: '予定配達日',
-      actualDelivery: '実際の配達日'
+      actualDelivery: '実際の配達日',
+      total: '合計',
+      submittedDate: '発注日',
+      leadTime: 'リードタイム'
+    }
+  },
+
+  // Restocking
+  restocking: {
+    title: '補充発注',
+    description: '予算を選択すると、需要が増加している品目の推奨発注数量が表示されます。',
+    budgetTitle: '補充予算',
+    selectedBudget: '選択した予算',
+    budgetSlider: '補充予算',
+    plannedSpend: '予定支出額',
+    remaining: '残予算',
+    recommendationsTitle: '推奨品目',
+    empty: '選択した予算では補充できる品目がありません。予算を増やすと推奨品目が表示されます。',
+    loadError: '推奨内容を読み込めませんでした。',
+    totals: '合計',
+    itemsCount: '{count}件',
+    placeOrder: '発注する',
+    submitting: '送信中...',
+    confirmTitle: '補充発注の確認',
+    confirmMessage: '{count}件の品目、合計{total}で発注しますか？',
+    confirm: '発注を確定',
+    cancel: 'キャンセル',
+    successTitle: '発注が完了しました',
+    successMessage: '注文{orderNumber}を発注しました。納品予定日: {date}',
+    viewOrders: '注文タブで確認',
+    submitError: '発注に失敗しました。もう一度お試しください。',
+    table: {
+      sku: 'SKU',
+      item: '品目',
+      trend: '傾向',
+      onOrder: '発注済み数',
+      demandIncrease: '不足数',
+      quantity: '推奨数量',
+      unitCost: '単価',
+      lineCost: '小計',
+      leadTime: 'リードタイム（日）'
     }
   },
 
@@ -206,7 +254,8 @@ export default {
     backordered: 'バックオーダー',
     inStock: '在庫あり',
     lowStock: '在庫僅少',
-    adequate: '適量'
+    adequate: '適量',
+    submitted: '発注済み'
   },
 
   // Trends

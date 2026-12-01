@@ -28,7 +28,7 @@ Use the Task tool with these specialized subagents for appropriate tasks:
 ## Stack
 - **Frontend**: Vue 3 + Composition API + Vite (port 3000)
 - **Backend**: Python FastAPI (port 8001)
-- **Data**: JSON files in `server/data/` loaded via `server/mock_data.py`
+- **Data**: JSON files in `server/data/` loaded via `server/mock_data.py`. Submitted restocking orders are the only mutable state, held in memory and cleared on restart
 
 ## Quick Start
 
@@ -54,6 +54,12 @@ npm install && npm run dev
 - `GET /api/dashboard/summary` - All filters
 - `GET /api/demand`, `/api/backlog` - No filters
 - `GET /api/spending/*` - Summary, monthly, categories, transactions
+- `GET /api/restocking/recommendations?budget=` - Budget-based restock plan from demand forecasts, net of open orders
+- `GET /api/restocking/orders`, `POST /api/restocking/orders` - Submitted restocking orders (server enforces remaining need)
+
+## Conventions
+- Always document non-obvious logic changes with comments
+- Singular strings: when `t(key, { count })` gets count 1, it uses `<key>One` if the locale defines it (e.g. `itemsCountOne`). Don't name unrelated keys with a `One` suffix
 
 ## Common Issues
 1. Use unique keys in v-for (not `index`) - use `sku`, `month`, etc.
