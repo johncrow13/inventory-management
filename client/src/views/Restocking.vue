@@ -108,6 +108,16 @@ const submitOrder = async () => {
       items.value.map(item => ({ item_sku: item.item_sku, quantity: item.quantity }))
     )
     confirming.value = false
+    // The new order counts against each item's demand, so the plan and the
+    // slider's max both shrink. Refetch, then clamp the budget to the new max.
+    const data = await fetchRecommendations(budget.value)
+    if (data) {
+      maxBudget.value = data.max_budget
+      if (budget.value > data.max_budget) {
+        budget.value = data.max_budget
+        await fetchRecommendations(budget.value)
+      }
+    }
   } catch (err) {
     submitError.value = t('restocking.submitError')
     console.error('Restocking order error:', err)
@@ -221,6 +231,7 @@ onBeforeUnmount(() => clearTimeout(debounceTimer))
                 <th>{{ t('restocking.table.sku') }}</th>
                 <th>{{ t('restocking.table.item') }}</th>
                 <th>{{ t('restocking.table.trend') }}</th>
+                <th class="num">{{ t('restocking.table.onOrder') }}</th>
                 <th class="num">{{ t('restocking.table.demandIncrease') }}</th>
                 <th class="num">{{ t('restocking.table.quantity') }}</th>
                 <th class="num">{{ t('restocking.table.unitCost') }}</th>
@@ -235,6 +246,7 @@ onBeforeUnmount(() => clearTimeout(debounceTimer))
                 <td>
                   <span :class="['badge', item.trend]">{{ trendLabel(item.trend) }}</span>
                 </td>
+                <td class="num">{{ item.on_order.toLocaleString() }}</td>
                 <td class="num">{{ item.demand_gap.toLocaleString() }}</td>
                 <td class="num">{{ item.quantity.toLocaleString() }}</td>
                 <td class="num">{{ money(item.unit_cost) }}</td>
@@ -244,7 +256,7 @@ onBeforeUnmount(() => clearTimeout(debounceTimer))
             </tbody>
             <tfoot>
               <tr>
-                <td colspan="4"><strong>{{ t('restocking.totals') }}</strong></td>
+                <td colspan="5"><strong>{{ t('restocking.totals') }}</strong></td>
                 <td class="num">
                   <strong>{{ items.reduce((sum, i) => sum + i.quantity, 0).toLocaleString() }}</strong>
                 </td>

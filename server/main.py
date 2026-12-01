@@ -315,6 +315,7 @@ class RestockRecommendation(BaseModel):
     item_sku: str
     item_name: str
     trend: str
+    on_order: int
     demand_gap: int
     quantity: int
     unit_cost: float
@@ -353,13 +354,32 @@ class RestockOrder(BaseModel):
     lead_time_days: int
     expected_delivery: str
 
+# Smallest line worth putting on a purchase order. Below this, leftover budget
+# stays unspent rather than buying a handful of units.
+MIN_ORDER_QUANTITY = 25
+
 # Submitted restocking orders live in memory, like the rest of the app's data,
 # so they are cleared when the server restarts.
 restock_orders: List[dict] = []
 
+def _on_order(sku: str) -> int:
+    """Units already on submitted restocking orders for this SKU.
+
+    Every submitted order counts as open: nothing marks them delivered yet.
+    """
+    return sum(
+        line["quantity"]
+        for order in restock_orders if order["status"] == "Submitted"
+        for line in order["items"] if line["item_sku"] == sku
+    )
+
 def _demand_gap(forecast: dict) -> int:
-    """Units needed to cover forecast growth. Flat or falling demand needs nothing."""
-    return max(forecast["forecasted_demand"] - forecast["current_demand"], 0)
+    """Units still needed to cover forecast growth, net of units already on order.
+
+    Flat or falling demand needs nothing, and the gap never goes below zero.
+    """
+    growth = forecast["forecasted_demand"] - forecast["current_demand"]
+    return max(growth - _on_order(forecast["item_sku"]), 0)
 
 def _restock_candidates() -> list:
     """Forecast items worth restocking, biggest demand increase first.
@@ -378,7 +398,9 @@ def get_restock_recommendations(budget: Optional[float] = None):
 
     Greedy fill: walk items from biggest demand increase to smallest and buy as
     many of each as the remaining budget allows, up to that item's demand gap.
-    A partial quantity is allowed, so leftover budget flows to the next item.
+    A partial quantity is allowed, but only if it reaches MIN_ORDER_QUANTITY
+    (or the whole gap, when the gap itself is smaller). Otherwise the item is
+    skipped and the budget flows to the next one.
     With no budget given, the default is half the cost of restocking everything.
     """
     max_budget = _max_restock_budget()
@@ -393,7 +415,7 @@ def get_restock_recommendations(budget: Optional[float] = None):
         gap = _demand_gap(f)
         affordable = int(remaining // f["unit_cost"])
         quantity = min(gap, affordable)
-        if quantity <= 0:
+        if quantity <= 0 or quantity < min(MIN_ORDER_QUANTITY, gap):
             continue
         line_cost = round(quantity * f["unit_cost"], 2)
         remaining = round(remaining - line_cost, 2)
@@ -401,6 +423,7 @@ def get_restock_recommendations(budget: Optional[float] = None):
             "item_sku": f["item_sku"],
             "item_name": f["item_name"],
             "trend": f["trend"],
+            "on_order": _on_order(f["item_sku"]),
             "demand_gap": gap,
             "quantity": quantity,
             "unit_cost": f["unit_cost"],

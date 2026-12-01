@@ -59,6 +59,20 @@ class TestRestockRecommendations:
         gaps = [item["demand_gap"] for item in data["items"]]
         assert gaps == sorted(gaps, reverse=True)
 
+    def test_lines_meet_minimum_order_quantity(self, client):
+        """Every line is at least the minimum, or the item's whole gap if smaller."""
+        for budget in [100, 500, 2000, 4000, 7000]:
+            data = client.get(f"/api/restocking/recommendations?budget={budget}").json()
+            for item in data["items"]:
+                assert item["quantity"] >= min(main.MIN_ORDER_QUANTITY, item["demand_gap"])
+
+    def test_small_leftover_not_spent_on_tiny_lines(self, client):
+        """$2,000 covers the oil filters ($1,935). The $65 left can't buy 25 widgets or
+        gaskets, so those are skipped; the bearings' whole gap is 2 units ($37.50), so it fits."""
+        data = client.get("/api/restocking/recommendations?budget=2000").json()
+        assert [i["item_sku"] for i in data["items"]] == ["FLT-405", "BRG-102"]
+        assert data["remaining_budget"] == pytest.approx(27.5, abs=0.01)
+
     def test_negative_budget_rejected(self, client):
         response = client.get("/api/restocking/recommendations?budget=-5")
         assert response.status_code == 400
@@ -113,3 +127,38 @@ class TestRestockOrders:
     def test_invalid_orders_rejected(self, client, payload):
         response = client.post("/api/restocking/orders", json=payload)
         assert response.status_code == 400
+
+
+class TestOpenOrdersReduceRecommendations:
+    """Submitted orders count against each item's demand gap."""
+
+    def _gap(self, client, sku):
+        items = client.get("/api/restocking/recommendations?budget=1000000").json()["items"]
+        return next((i for i in items if i["item_sku"] == sku), None)
+
+    def test_order_reduces_gap(self, client):
+        before = self._gap(client, "WDG-001")
+        assert before["on_order"] == 0
+
+        client.post("/api/restocking/orders", json={"items": [{"item_sku": "WDG-001", "quantity": 60}]})
+
+        after = self._gap(client, "WDG-001")
+        assert after["on_order"] == 60
+        assert after["demand_gap"] == before["demand_gap"] - 60
+
+    def test_fully_ordered_item_drops_out(self, client):
+        gap = self._gap(client, "GSK-203")["demand_gap"]
+        client.post("/api/restocking/orders", json={"items": [{"item_sku": "GSK-203", "quantity": gap}]})
+        assert self._gap(client, "GSK-203") is None
+
+    def test_max_budget_shrinks_after_order(self, client):
+        before = client.get("/api/restocking/recommendations").json()["max_budget"]
+        client.post("/api/restocking/orders", json={"items": [{"item_sku": "FLT-405", "quantity": 100}]})
+        after = client.get("/api/restocking/recommendations").json()["max_budget"]
+        assert after == pytest.approx(before - 100 * 12.90, abs=0.01)
+
+    def test_placing_the_same_plan_twice_does_not_double_order(self, client):
+        plan = client.get("/api/restocking/recommendations?budget=1000000").json()
+        client.post("/api/restocking/orders", json={"items": [{"item_sku": i["item_sku"], "quantity": i["quantity"]} for i in plan["items"]]})
+        again = client.get("/api/restocking/recommendations?budget=1000000").json()
+        assert again["items"] == []
