@@ -80,12 +80,7 @@
         <div class="chart-container">
           <div class="bar-chart">
             <div class="y-axis">
-              <span>{{ currencySymbol }}25K</span>
-              <span>{{ currencySymbol }}20K</span>
-              <span>{{ currencySymbol }}15K</span>
-              <span>{{ currencySymbol }}10K</span>
-              <span>{{ currencySymbol }}5K</span>
-              <span>{{ currencySymbol }}0</span>
+              <span v-for="tick in costAxisTicks" :key="tick">{{ formatAxisTick(tick) }}</span>
             </div>
             <div class="chart-area">
               <div v-for="month in monthlySpending" :key="month.month" class="bar-group">
@@ -176,7 +171,7 @@ import { ref, onMounted, watch, computed } from 'vue'
 import { api } from '../api'
 import { useFilters } from '../composables/useFilters'
 import { useI18n } from '../composables/useI18n'
-import { formatCurrency as formatCurrencyUtil } from '../utils/currency'
+import { formatCurrency as formatCurrencyUtil, convertAmount } from '../utils/currency'
 import CostDetailModal from '../components/CostDetailModal.vue'
 
 export default {
@@ -222,8 +217,15 @@ export default {
       return allMonthlySpending.value.filter(m => m.month === selectedMonth)
     })
 
+    // Shares are computed from the amounts. The stored percentages summed to
+    // about 124% and didn't track the amounts (Components outspent Raw
+    // Materials but showed a smaller share).
     const categorySpending = computed(() => {
-      return allCategorySpending.value
+      const total = allCategorySpending.value.reduce((sum, c) => sum + c.amount, 0)
+      return allCategorySpending.value.map(c => ({
+        ...c,
+        percentage: total ? +((c.amount / total) * 100).toFixed(1) : 0
+      }))
     })
 
     const recentTransactions = computed(() => {
@@ -383,9 +385,33 @@ export default {
       return currentCurrency.value === 'JPY' ? '¥' : '$'
     })
 
+    // Cost flow axis: scale to the largest stacked month, rounded up to a
+    // "nice" step so five gridlines land on round numbers. It was hardcoded to
+    // $25K while monthly costs run around $1.5M, so every bar was clipped.
+    const costAxisMax = computed(() => {
+      const totals = monthlySpending.value.map(m => m.procurement + m.operational + m.labor + m.overhead)
+      const max = Math.max(0, ...totals)
+      if (max === 0) return 1
+      const rawStep = max / 5
+      const magnitude = 10 ** Math.floor(Math.log10(rawStep))
+      const step = [1, 2, 2.5, 5, 10].map(n => n * magnitude).find(n => n >= rawStep)
+      return step * 5
+    })
+
+    // Top to bottom, matching the y-axis column layout
+    const costAxisTicks = computed(() =>
+      [5, 4, 3, 2, 1, 0].map(i => (costAxisMax.value / 5) * i)
+    )
+
+    const formatAxisTick = (value) => {
+      const amount = convertAmount(value, currentCurrency.value)
+      if (amount === 0) return `${currencySymbol.value}0`
+      if (amount >= 1e6) return `${currencySymbol.value}${+(amount / 1e6).toFixed(1)}M`
+      return `${currencySymbol.value}${+(amount / 1e3).toFixed(0)}K`
+    }
+
     const getBarHeight = (value) => {
-      const maxValue = 25000
-      return (value / maxValue) * 100
+      return (value / costAxisMax.value) * 100
     }
 
     const getRevenueBarHeight = (value) => {
@@ -461,6 +487,8 @@ export default {
 
     return {
       t,
+      costAxisTicks,
+      formatAxisTick,
       loading,
       error,
       summary,

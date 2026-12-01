@@ -56,7 +56,8 @@ export default {
       daysDelayed: 'Days Delayed',
       priority: 'Priority',
       unitsShort: 'units short',
-      days: 'days'
+      days: 'days',
+      daysOne: 'day'
     },
     topProducts: {
       title: 'Top Products by Revenue',
@@ -112,6 +113,7 @@ export default {
     avgOrderValue: 'Avg Order Value',
     onTimeDelivery: 'On-Time Delivery',
     itemsCount: '{count} items',
+    itemsCountOne: '{count} item',
     quantity: 'Qty',
     submitted: {
       title: 'Submitted Orders',
@@ -154,6 +156,7 @@ export default {
     loadError: 'Failed to load recommendations.',
     totals: 'Total',
     itemsCount: '{count} items',
+    itemsCountOne: '{count} item',
     placeOrder: 'Place Order',
     submitting: 'Submitting...',
     confirmTitle: 'Confirm restocking order',
@@ -223,6 +226,7 @@ export default {
     stableDemand: 'Stable Demand',
     decreasingDemand: 'Decreasing Demand',
     itemsCount: '{count} items',
+    itemsCountOne: '{count} item',
     more: 'more...',
     demandForecasts: 'Demand Forecasts',
     table: {

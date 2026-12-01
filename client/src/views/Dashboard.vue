@@ -200,7 +200,7 @@
                   </td>
                   <td @click="showBacklogDetail(item)" style="cursor: pointer;">
                     <span :style="{ color: item.days_delayed > 7 ? '#ef4444' : '#f59e0b', fontWeight: 600 }">
-                      {{ item.days_delayed }} {{ t('dashboard.inventoryShortages.days') }}
+                      {{ item.days_delayed }} {{ t('dashboard.inventoryShortages.days', { count: item.days_delayed }) }}
                     </span>
                   </td>
                   <td @click="showBacklogDetail(item)" style="cursor: pointer;">
@@ -337,7 +337,12 @@ export default {
       getCurrentFilters
     } = useFilters()
 
-    const ordersData = ref({ fulfilled: 187, goal: 200 })
+    // Fulfilled = delivered orders in the current filter, so it matches the
+    // Delivered count on the Orders tab. It was previously hardcoded to 187.
+    const ordersData = computed(() => ({
+      fulfilled: allOrders.value.filter(o => o.status?.toLowerCase() === 'delivered').length,
+      goal: 200
+    }))
     const fillRate = ref(96.8)
 
     const revenueGoal = computed(() => {
