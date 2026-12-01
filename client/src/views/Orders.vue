@@ -29,6 +29,58 @@
 
       <div class="card">
         <div class="card-header">
+          <h3 class="card-title">{{ t('orders.submitted.title') }} ({{ submittedOrders.length }})</h3>
+        </div>
+        <div v-if="submittedError" class="error">{{ submittedError }}</div>
+        <div v-else-if="submittedOrders.length === 0" class="submitted-empty">
+          {{ t('orders.submitted.empty') }}
+          <router-link to="/restocking">{{ t('orders.submitted.emptyLink') }}</router-link>
+        </div>
+        <div v-else class="table-container">
+          <table class="submitted-table">
+            <thead>
+              <tr>
+                <th>{{ t('orders.table.orderNumber') }}</th>
+                <th>{{ t('orders.table.items') }}</th>
+                <th class="num">{{ t('orders.table.total') }}</th>
+                <th>{{ t('orders.table.submittedDate') }}</th>
+                <th>{{ t('orders.table.leadTime') }}</th>
+                <th>{{ t('orders.table.expectedDelivery') }}</th>
+                <th>{{ t('orders.table.status') }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="order in submittedOrders" :key="order.id">
+                <td><strong>{{ order.order_number }}</strong></td>
+                <td>
+                  <details class="items-details">
+                    <summary class="items-summary">
+                      {{ t('orders.itemsCount', { count: order.items.length }) }}
+                    </summary>
+                    <!-- Rendered inline (not a popover) so it is not clipped by the table's scroll wrapper -->
+                    <div class="submitted-items">
+                      <div v-for="item in order.items" :key="item.item_sku" class="item-entry">
+                        <span class="item-name">{{ item.item_name }}</span>
+                        <span class="item-meta">{{ t('orders.quantity') }}: {{ item.quantity.toLocaleString() }}</span>
+                      </div>
+                    </div>
+                  </details>
+                </td>
+                <td class="num"><strong>{{ formatUsd(order.total_cost) }}</strong></td>
+                <td>{{ formatDate(order.submitted_at) }}</td>
+                <td>{{ t('orders.submitted.leadTimeDays', { count: order.lead_time_days }) }}</td>
+                <td>{{ formatDate(order.expected_delivery) }}</td>
+                <td>
+                  <span class="badge info">{{ t('status.submitted') }}</span>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
           <h3 class="card-title">{{ t('orders.allOrders') }} ({{ orders.length }})</h3>
         </div>
         <div class="table-container">
@@ -83,6 +135,7 @@ import { ref, onMounted, watch, computed } from 'vue'
 import { api } from '../api'
 import { useFilters } from '../composables/useFilters'
 import { useI18n } from '../composables/useI18n'
+import { formatCurrencyWithDecimals } from '../utils/currency'
 
 export default {
   name: 'Orders',
@@ -95,6 +148,21 @@ export default {
     const loading = ref(true)
     const error = ref(null)
     const orders = ref([])
+    // Restocking orders load independently of the filtered customer orders
+    const submittedOrders = ref([])
+    const submittedError = ref(null)
+
+    const loadSubmittedOrders = async () => {
+      try {
+        submittedError.value = null
+        submittedOrders.value = await api.getRestockOrders()
+      } catch (err) {
+        submittedError.value = t('orders.submitted.loadError')
+        console.error('Failed to load submitted orders:', err)
+      }
+    }
+
+    const formatUsd = (amount) => formatCurrencyWithDecimals(amount, currentCurrency.value, 2)
 
     // Use shared filters
     const {
@@ -144,6 +212,8 @@ export default {
     }
 
     const formatDate = (dateString) => {
+      // Guard against missing/invalid dates from the API
+      if (isNaN(new Date(dateString).getTime())) return ''
       const { currentLocale } = useI18n()
       const locale = currentLocale.value === 'ja' ? 'ja-JP' : 'en-US'
       return new Date(dateString).toLocaleDateString(locale, {
@@ -153,13 +223,19 @@ export default {
       })
     }
 
-    onMounted(loadOrders)
+    onMounted(() => {
+      loadOrders()
+      loadSubmittedOrders()
+    })
 
     return {
       t,
       loading,
       error,
       orders,
+      submittedOrders,
+      submittedError,
+      formatUsd,
       getOrdersByStatus,
       getOrderStatusClass,
       formatDate,
@@ -201,6 +277,27 @@ export default {
 
 .col-value {
   width: 120px;
+}
+
+/* Submitted orders card */
+.submitted-empty {
+  padding: 0.5rem 0;
+  color: #64748b;
+  font-size: 0.875rem;
+}
+
+.submitted-empty a {
+  color: #2563eb;
+  font-weight: 500;
+}
+
+.submitted-table .num {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.submitted-items {
+  margin-top: 0.5rem;
 }
 
 /* Items details styling */

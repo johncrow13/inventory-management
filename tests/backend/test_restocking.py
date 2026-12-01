@@ -1,0 +1,115 @@
+"""
+Tests for restocking API endpoints.
+"""
+import pytest
+
+import main
+
+
+@pytest.fixture(autouse=True)
+def clear_restock_orders():
+    """Submitted orders are module-level state; reset them around each test."""
+    main.restock_orders.clear()
+    yield
+    main.restock_orders.clear()
+
+
+class TestRestockRecommendations:
+    """Test suite for budget-based restocking recommendations."""
+
+    def test_default_budget_is_half_of_max(self, client):
+        """Without a budget, the plan uses half the full restock cost."""
+        response = client.get("/api/restocking/recommendations")
+        assert response.status_code == 200
+
+        data = response.json()
+        assert data["budget"] == pytest.approx(data["max_budget"] / 2, abs=0.01)
+        assert data["total_cost"] <= data["budget"]
+
+    def test_plan_stays_within_budget(self, client):
+        """Total cost never exceeds the budget, and the remainder adds up."""
+        for budget in [0, 100, 2500, 10000, 50000]:
+            data = client.get(f"/api/restocking/recommendations?budget={budget}").json()
+            assert data["total_cost"] <= budget
+            assert data["remaining_budget"] == pytest.approx(budget - data["total_cost"], abs=0.01)
+            line_total = sum(i["line_cost"] for i in data["items"])
+            assert data["total_cost"] == pytest.approx(line_total, abs=0.01)
+
+    def test_zero_budget_recommends_nothing(self, client):
+        data = client.get("/api/restocking/recommendations?budget=0").json()
+        assert data["items"] == []
+        assert data["total_cost"] == 0
+
+    def test_full_budget_covers_every_gap(self, client):
+        """At the max budget, every item with rising demand is fully restocked."""
+        max_budget = client.get("/api/restocking/recommendations").json()["max_budget"]
+        data = client.get(f"/api/restocking/recommendations?budget={max_budget}").json()
+
+        assert data["total_cost"] == pytest.approx(max_budget, abs=0.01)
+        for item in data["items"]:
+            assert item["quantity"] == item["demand_gap"]
+
+    def test_decreasing_demand_is_never_recommended(self, client):
+        data = client.get("/api/restocking/recommendations?budget=1000000").json()
+        assert all(item["trend"] != "decreasing" for item in data["items"])
+        assert all(item["demand_gap"] > 0 for item in data["items"])
+
+    def test_items_ordered_by_demand_gap(self, client):
+        data = client.get("/api/restocking/recommendations?budget=1000000").json()
+        gaps = [item["demand_gap"] for item in data["items"]]
+        assert gaps == sorted(gaps, reverse=True)
+
+    def test_negative_budget_rejected(self, client):
+        response = client.get("/api/restocking/recommendations?budget=-5")
+        assert response.status_code == 400
+
+
+class TestRestockOrders:
+    """Test suite for submitting and listing restocking orders."""
+
+    def test_no_orders_initially(self, client):
+        response = client.get("/api/restocking/orders")
+        assert response.status_code == 200
+        assert response.json() == []
+
+    def test_place_order_from_recommendations(self, client):
+        """An order built from the plan is priced from server data and listed."""
+        plan = client.get("/api/restocking/recommendations?budget=5000").json()
+        payload = {"items": [{"item_sku": i["item_sku"], "quantity": i["quantity"]} for i in plan["items"]]}
+
+        response = client.post("/api/restocking/orders", json=payload)
+        assert response.status_code == 201
+
+        order = response.json()
+        assert order["status"] == "Submitted"
+        assert order["order_number"].startswith("RST-")
+        assert order["total_cost"] == pytest.approx(plan["total_cost"], abs=0.01)
+        assert order["lead_time_days"] == max(i["lead_time_days"] for i in plan["items"])
+
+        listed = client.get("/api/restocking/orders").json()
+        assert [o["id"] for o in listed] == [order["id"]]
+
+    def test_expected_delivery_uses_longest_lead_time(self, client):
+        from datetime import datetime
+
+        payload = {"items": [{"item_sku": "GSK-203", "quantity": 10}, {"item_sku": "WDG-001", "quantity": 5}]}
+        order = client.post("/api/restocking/orders", json=payload).json()
+
+        submitted = datetime.fromisoformat(order["submitted_at"])
+        expected = datetime.fromisoformat(order["expected_delivery"])
+        assert (expected - submitted).days == order["lead_time_days"] == 10
+
+    def test_orders_listed_newest_first(self, client):
+        first = client.post("/api/restocking/orders", json={"items": [{"item_sku": "GSK-203", "quantity": 1}]}).json()
+        second = client.post("/api/restocking/orders", json={"items": [{"item_sku": "FLT-405", "quantity": 1}]}).json()
+        listed = client.get("/api/restocking/orders").json()
+        assert [o["id"] for o in listed] == [second["id"], first["id"]]
+
+    @pytest.mark.parametrize("payload", [
+        {"items": []},
+        {"items": [{"item_sku": "NOPE-000", "quantity": 1}]},
+        {"items": [{"item_sku": "GSK-203", "quantity": 0}]},
+    ])
+    def test_invalid_orders_rejected(self, client, payload):
+        response = client.post("/api/restocking/orders", json=payload)
+        assert response.status_code == 400
