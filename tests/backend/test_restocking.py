@@ -75,6 +75,11 @@ class TestRestockRecommendations:
         assert [i["item_sku"] for i in data["items"]] == ["FLT-405", "BRG-102"]
         assert data["remaining_budget"] == pytest.approx(27.5, abs=0.01)
 
+    @pytest.mark.parametrize("budget", ["nan", "inf", "-inf"])
+    def test_non_finite_budget_rejected(self, client, budget):
+        response = client.get(f"/api/restocking/recommendations?budget={budget}")
+        assert response.status_code == 400
+
     def test_negative_budget_rejected(self, client):
         response = client.get("/api/restocking/recommendations?budget=-5")
         assert response.status_code == 400

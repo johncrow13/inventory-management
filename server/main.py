@@ -413,8 +413,8 @@ def get_restock_recommendations(budget: Optional[float] = None):
     skipped and the budget flows to the next one.
     With no budget given, the default is half the cost of restocking everything.
     """
-    if budget is not None and budget < 0:
-        raise HTTPException(status_code=400, detail="Budget cannot be negative")
+    if budget is not None and (not math.isfinite(budget) or budget < 0):
+        raise HTTPException(status_code=400, detail="Budget must be a non-negative number")
 
     # Read open orders under the same lock that guards writes, so a plan never
     # sees an order half-way through being placed.
@@ -459,7 +459,8 @@ def get_restock_recommendations(budget: Optional[float] = None):
 @app.get("/api/restocking/orders", response_model=List[RestockOrder])
 def get_restock_orders():
     """Submitted restocking orders, newest first."""
-    return list(reversed(restock_orders))
+    with restock_orders_lock:
+        return list(reversed(restock_orders))
 
 @app.post("/api/restocking/orders", response_model=RestockOrder, status_code=201)
 def create_restock_order(request: CreateRestockOrderRequest):
